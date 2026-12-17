@@ -1,0 +1,50 @@
+CREATE TABLE IF NOT EXISTS sessions (
+    id SERIAL PRIMARY KEY,
+    archetype VARCHAR(32) NOT NULL,
+    scene VARCHAR(32) NOT NULL,
+    step INT DEFAULT 1,
+    hp INT NOT NULL,
+    mana INT NOT NULL,
+    luck INT NOT NULL,
+    inventory JSONB DEFAULT '[]'::jsonb,
+    status VARCHAR(16) DEFAULT 'active'
+);
+
+CREATE TABLE IF NOT EXISTS log (
+    id SERIAL PRIMARY KEY,
+    session_id INT REFERENCES sessions(id) ON DELETE CASCADE,
+    step INT,
+    scene VARCHAR(32),
+    choice VARCHAR(64),
+    dice INT,
+    outcome VARCHAR(16)
+);
+
+CREATE TABLE IF NOT EXISTS achievements (
+    code VARCHAR(32) PRIMARY KEY,
+    name VARCHAR(64) NOT NULL,
+    description TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_achievements (
+    session_id INT REFERENCES sessions(id) ON DELETE CASCADE,
+    achievement_code VARCHAR(32) REFERENCES achievements(code) ON DELETE CASCADE,
+    earned_at TIMESTAMP DEFAULT NOW(),
+    PRIMARY KEY (session_id, achievement_code)
+);
+
+INSERT INTO achievements (code, name, description) VALUES
+('first_blood',    'Первая кровь',    'Сделать первый ход'),
+('crit_success',   'Божий промысел',  'Выбить критический успех (20-21)'),
+('crit_fail',      'На дне',          'Получить критический провал (1-2)'),
+('survivor',       'Выживший',        'Дойти до 5-го шага живым'),
+('veteran',        'Ветеран',         'Дойти до 10-го шага живым'),
+('winner',         'Победитель',      'Достичь победы'),
+('dead',           'Пал смертью храбрых', 'Погибнуть в бою'),
+('lucky_man',      'Баловень судьбы', 'Иметь удачу 10+'),
+('mage',           'Магистр',         'Иметь ману 10+'),
+('tank',           'Танк',            'Иметь HP 15+'),
+('hoarder',        'Барахольщик',     'Собрать 3+ предмета в инвентаре'),
+('gambler',        'Азартный игрок',  'Сделать 3 броска удачи'),
+('collector',      'Коллекционер',    'Использовать 3 предмета')
+ON CONFLICT (code) DO NOTHING;
