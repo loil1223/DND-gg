@@ -14,69 +14,65 @@ def db():
 
 # ─────────────────────────── Персонажи ───────────────────────────
 ARCHETYPES = {
-    "bratty_girl": dict(name="Вредная деваха", hp=6, mana=4, luck=6, items=["coin","flask"]),
-    "forest_boy":  dict(name="Мальчик из леса", hp=9, mana=3, luck=4, items=["rope","torch"]),
-    "werewolf":    dict(name="Берволф",        hp=8, mana=2, luck=3, items=["torch","flask"]),
-    "three_jocks": dict(name="3 качка",        hp=10, mana=1, luck=2, items=["rope","coin"]),
-    "grandma":     dict(name="Бабушка",        hp=7, mana=6, luck=4, items=["pie","flask"]),
-    "rooster":     dict(name="Петух",          hp=5, mana=5, luck=5, items=["feather","coin"]),
+    "bratty_girl": dict(name="Вредная деваха",  hp=6,  mana=4, luck=6, items=["coin","flask"]),
+    "forest_boy":  dict(name="Мальчик из леса", hp=9,  mana=3, luck=4, items=["rope","torch"]),
+    "werewolf":    dict(name="Берволф",         hp=8,  mana=2, luck=3, items=["torch","flask"]),
+    "three_jocks": dict(name="3 качка",         hp=10, mana=1, luck=2, items=["rope","coin"]),
+    "grandma":     dict(name="Бабушка",         hp=7,  mana=6, luck=4, items=["pie","flask"]),
+    "rooster":     dict(name="Петух",           hp=5,  mana=5, luck=5, items=["feather","coin"]),
+}
+
+# ─────────────────────────── Предметы ───────────────────────────
+# эффект: hp/heal, mana, luck, bonus_to_roll (добавляется к d21 один раз)
+ITEMS = {
+    "rope":    dict(name="Верёвка",        effect=dict(bonus_to_roll=1),  desc="+1 к следующему броску"),
+    "torch":   dict(name="Факел",          effect=dict(bonus_to_roll=2),  desc="+2 к следующему броску"),
+    "flask":   dict(name="Фляга",          effect=dict(hp=+2),            desc="+2 HP"),
+    "coin":    dict(name="Монета",         effect=dict(luck=+1),          desc="+1 Удача"),
+    "pie":     dict(name="Пирожок бабушки",effect=dict(hp=+3),            desc="+3 HP"),
+    "feather": dict(name="Перо петуха",    effect=dict(luck=+2),          desc="+2 Удача"),
 }
 
 # ─────────────────────────── Сцены ───────────────────────────
-# У каждой сцены: title, text, choices.
-# choices = список dict(label, tag, mana, outcomes -> scene | "win"/"lose"/"neutral")
-# outcomes: cf=crit_fail, f=fail, s=success, g=good, c=crit
-
 def scene(title, text, choices):
     return dict(title=title, text=text, choices=choices)
 
+def choice(label, tag, mana, cf, f, s, g, c):
+    return dict(label=label, tag=tag, mana=mana,
+                next=dict(cf=cf, fail=f, success=s, good=g, crit=c))
+
 SCENES = {
     "start": scene("Начало пути", "Ты стоишь на распутье. Что выберешь?", [
-        dict(label="Пробиться силой", tag="attack", mana=0,
-             next=dict(cf="lose", f="bridge", s="bridge", g="bridge", c="win")),
-        dict(label="Договориться", tag="talk", mana=0,
-             next=dict(cf="bridge", f="bridge", s="bridge", g="bridge", c="win")),
-        dict(label="Положиться на удачу", tag="luck", mana=1,
-             next=dict(cf="lose", f="bridge", s="bridge", g="bridge", c="win")),
+        choice("Пробиться силой",       "attack", 0, "lose","bridge","bridge","bridge","win"),
+        choice("Договориться",          "talk",   0, "bridge","bridge","bridge","bridge","win"),
+        choice("Положиться на удачу",   "luck",   1, "lose","bridge","bridge","bridge","win"),
     ]),
     "bridge": scene("Мост", "Старый мост скрипит. Впереди — тень.", [
-        dict(label="Атаковать тень", tag="attack", mana=0,
-             next=dict(cf="lose", f="cave", s="cave", g="cave", c="win")),
-        dict(label="Окликнуть", tag="talk", mana=0,
-             next=dict(cf="cave", f="cave", s="cave", g="cave", c="win")),
-        dict(label="Использовать ману", tag="magic", mana=2,
-             next=dict(cf="lose", f="cave", s="cave", g="cave", c="win")),
+        choice("Атаковать тень",        "attack", 0, "lose","cave","cave","cave","win"),
+        choice("Окликнуть",             "talk",   0, "cave","cave","cave","cave","win"),
+        choice("Использовать ману",     "magic",  2, "lose","cave","cave","cave","win"),
     ]),
     "cave": scene("Пещера", "Внутри темно. Ты слышишь шёпот.", [
-        dict(label="Войти внутрь", tag="attack", mana=0,
-             next=dict(cf="lose", f="tavern", s="tavern", g="tavern", c="win")),
-        dict(label="Позвать на помощь", tag="talk", mana=0,
-             next=dict(cf="tavern", f="tavern", s="tavern", g="tavern", c="win")),
-        dict(label="Осветить магией", tag="magic", mana=2,
-             next=dict(cf="lose", f="tavern", s="tavern", g="tavern", c="win")),
+        choice("Войти внутрь",          "attack", 0, "lose","tavern","tavern","tavern","win"),
+        choice("Позвать на помощь",     "talk",   0, "tavern","tavern","tavern","tavern","win"),
+        choice("Осветить магией",       "magic",  2, "lose","tavern","tavern","tavern","win"),
     ]),
     "tavern": scene("Таверна", "Шумно. Кто-то играет в кости на большие ставки.", [
-        dict(label="Сыграть в кости", tag="luck", mana=0,
-             next=dict(cf="lose", f="throne", s="throne", g="throne", c="win")),
-        dict(label="Найти союзников", tag="talk", mana=0,
-             next=dict(cf="throne", f="throne", s="throne", g="throne", c="win")),
-        dict(label="Устроить драку", tag="attack", mana=0,
-             next=dict(cf="lose", f="throne", s="throne", g="throne", c="win")),
+        choice("Сыграть в кости",       "luck",   0, "lose","throne","throne","throne","win"),
+        choice("Найти союзников",       "talk",   0, "throne","throne","throne","throne","win"),
+        choice("Устроить драку",        "attack", 0, "lose","throne","throne","throne","win"),
     ]),
     "throne": scene("Зал перед троном", "Страж преграждает путь.", [
-        dict(label="Броситься в бой", tag="attack", mana=0,
-             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
-        dict(label="Уговорить стража", tag="talk", mana=0,
-             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
-        dict(label="Применить магию", tag="magic", mana=2,
-             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
+        choice("Броситься в бой",       "attack", 0, "lose","neutral","neutral","win","win"),
+        choice("Уговорить стража",      "talk",   0, "lose","neutral","neutral","win","win"),
+        choice("Применить магию",       "magic",  2, "lose","neutral","neutral","win","win"),
     ]),
 }
 
 ENDINGS = {
-    "win":     ("🌟 Победа!", "Ты добился своего. Мир у твоих ног."),
-    "neutral": ("⚖️  Нейтральный исход", "Ты выжил, но не достиг цели."),
-    "lose":    ("💀 Гибель", "Тьма поглотила тебя."),
+    "win":     ("🌟 Победа!",             "Ты добился своего. Мир у твоих ног."),
+    "neutral": ("⚖️  Нейтральный исход",   "Ты выжил, но не достиг цели."),
+    "lose":    ("💀 Гибель",              "Тьма поглотила тебя."),
 }
 
 # ─────────────────────────── Кубик d21 ───────────────────────────
@@ -93,17 +89,40 @@ def outcome_of(v):
     if v <= 19: return "good"
     return "crit"
 
-def roll_d21(luck):
-    # анимация слотов
+def roll_d21(luck, bonus=0):
     for _ in range(6):
         sys.stdout.write("\r🎰 [ " + " ".join(random.choice(SLOTS) for _ in range(3)) + " ]")
         sys.stdout.flush()
         time.sleep(0.1)
     print()
-    v = random.randint(1, 21)
-    v = max(1, min(21, v + luck // 5))          # модификатор удачи
+    v = random.randint(1, 21) + luck // 5 + bonus
+    v = max(1, min(21, v))
     print(f"🎰 d21 = {v}  →  {OUTCOME_LABEL[outcome_of(v)]}")
     return v
+
+# ─────────────────────────── Ачивки ───────────────────────────
+class Achievements:
+    def __init__(self, sid):
+        self.sid = sid
+        self.earned = set()
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT achievement_code FROM session_achievements WHERE session_id=%s", (sid,))
+                self.earned = {r[0] for r in cur.fetchall()}
+
+    def grant(self, code):
+        if code in self.earned:
+            return
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO session_achievements (session_id, achievement_code) "
+                    "VALUES (%s, %s) ON CONFLICT DO NOTHING", (self.sid, code)
+                )
+                cur.execute("SELECT name FROM achievements WHERE code=%s", (code,))
+                row = cur.fetchone()
+        self.earned.add(code)
+        print(f"🏆 Ачивка получена: {row[0] if row else code}")
 
 # ─────────────────────────── Выбор персонажа ───────────────────────────
 def choose_character():
@@ -148,83 +167,168 @@ def choose_character():
         inventory=list(a["items"]),
     )
 
+# ─────────────────────────── Использование предметов ───────────────────────────
+def use_item_menu(ch, ach, stats):
+    """Показать меню использования предметов. Возвращает бонус к следующему броску."""
+    if not ch["inventory"]:
+        print("🎒 Инвентарь пуст.")
+        return 0
+    print("\n🎒 Инвентарь:")
+    for i, it in enumerate(ch["inventory"], 1):
+        meta = ITEMS.get(it, {})
+        print(f"  {i}. {meta.get('name', it)} — {meta.get('desc', '')}")
+    print("  0. Не использовать")
+    while True:
+        try:
+            n = int(input("Что использовать? ").strip())
+        except ValueError:
+            print("Неверно.")
+            continue
+        if n == 0:
+            return 0
+        if 1 <= n <= len(ch["inventory"]):
+            item_code = ch["inventory"].pop(n - 1)
+            meta = ITEMS.get(item_code, {})
+            effect = meta.get("effect", {})
+            bonus = 0
+            if "hp" in effect:
+                ch["hp"] = min(ch["max_hp"], ch["hp"] + effect["hp"])
+                print(f"❤️  +{effect['hp']} HP")
+            if "mana" in effect:
+                ch["mana"] = min(ch["max_mana"], ch["mana"] + effect["mana"])
+                print(f"💙 +{effect['mana']} Mana")
+            if "luck" in effect:
+                ch["luck"] += effect["luck"]
+                print(f"🍀 +{effect['luck']} Luck")
+            if "bonus_to_roll" in effect:
+                bonus = effect["bonus_to_roll"]
+                print(f"🎲 +{bonus} к следующему броску")
+            stats["items_used"] += 1
+            if stats["items_used"] >= 3:
+                ach.grant("collector")
+            return bonus
+        print("Такого предмета нет.")
+
 # ─────────────────────────── Игровой цикл ───────────────────────────
 def play(ch):
     step = 1
     scene_code = "start"
-    conn = db()
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT INTO sessions (archetype,scene,step,hp,mana,luck,inventory) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb) RETURNING id",
-        (ch["archetype"], scene_code, step, ch["hp"], ch["mana"], ch["luck"],
-         json.dumps(ch["inventory"]))
-    )
-    sid = cur.fetchone()[0]
-    print(f"\n🆔 Сессия #{sid}")
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO sessions (archetype,scene,step,hp,mana,luck,inventory) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb) RETURNING id",
+                (ch["archetype"], scene_code, step, ch["hp"], ch["mana"],
+                 ch["luck"], json.dumps(ch["inventory"]))
+            )
+            sid = cur.fetchone()[0]
 
+    print(f"\n🆔 Сессия #{sid}")
+    ach = Achievements(sid)
+    stats = dict(items_used=0, luck_rolls=0, turns=0)
+
+    ending = None
     while True:
         print("\n" + "="*60)
         print(f"Шаг {step}/10 | HP {ch['hp']}  Mana {ch['mana']}  Luck {ch['luck']}")
-        print(f"Инвентарь: {', '.join(ch['inventory']) or '—'}")
+        print(f"🎒 {', '.join(ITEMS.get(i,{}).get('name',i) for i in ch['inventory']) or '—'}")
+
+        # Проверка статовых ачивок
+        if ch["luck"] >= 10: ach.grant("lucky_man")
+        if ch["mana"] >= 10: ach.grant("mage")
+        if ch["hp"] >= 15:   ach.grant("tank")
+        if len(ch["inventory"]) >= 3: ach.grant("hoarder")
 
         if ch["hp"] <= 0:
-            ending = "lose"
-            break
+            ending = "lose"; ach.grant("dead"); break
         if step > 10:
-            ending = "neutral"
-            break
+            ending = "neutral"; break
 
         sc = SCENES[scene_code]
         print(f"\n📖 {sc['title']}\n{sc['text']}\n")
         for i, c in enumerate(sc["choices"], 1):
             extra = f" (мана: {c['mana']})" if c["mana"] else ""
             print(f"{i}. [{c['tag']}] {c['label']}{extra}")
+        print("0. Использовать предмет")
 
+        # ── выбор действия / предмета ──
         while True:
             try:
                 n = int(input("Выбор: ").strip())
-                if 1 <= n <= len(sc["choices"]):
-                    choice = sc["choices"][n - 1]
-                    break
             except ValueError:
-                pass
+                print("Неверно.")
+                continue
+            if n == 0:
+                use_item_menu(ch, ach, stats)
+                continue
+            if 1 <= n <= len(sc["choices"]):
+                selected = sc["choices"][n - 1]
+                break
             print("Неверно.")
-        if choice["mana"] > ch["mana"]:
+
+        if selected["mana"] > ch["mana"]:
             print("❌ Не хватает маны.")
             continue
-        ch["mana"] -= choice["mana"]
+        ch["mana"] -= selected["mana"]
 
-        v = roll_d21(ch["luck"])
+        # ── бросок ──
+        bonus = 0
+        # сюда можно добавить бонус от предмета, если он был использован
+        # (для простоты предметы действуют сразу на статы; rope/torch дают бонус на броски)
+        # — их мы уже применили в use_item_menu как +к следующему броску. Учтём:
+        # (предметы с bonus_to_roll мы вернули, но т.к. use_item_menu вызывается отдельно
+        #  в цикле, сохраним его через ch["_bonus"])
+        bonus = ch.pop("_bonus", 0)
+
+        v = roll_d21(ch["luck"], bonus)
         oc = outcome_of(v)
+        stats["turns"] += 1
+        if selected["tag"] == "luck":
+            stats["luck_rolls"] += 1
+            if stats["luck_rolls"] >= 3: ach.grant("gambler")
+        if stats["turns"] == 1: ach.grant("first_blood")
+        if oc == "crit":  ach.grant("crit_success")
+        if oc == "crit_fail": ach.grant("crit_fail")
+        if step >= 5 and ch["hp"] > 0: ach.grant("survivor")
+        if step >= 10 and ch["hp"] > 0: ach.grant("veteran")
 
-        cur.execute(
-            "INSERT INTO log (session_id,step,scene,choice,dice,outcome) "
-            "VALUES (%s,%s,%s,%s,%s,%s)",
-            (sid, step, scene_code, choice["label"], v, oc)
-        )
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO log (session_id,step,scene,choice,dice,outcome) "
+                    "VALUES (%s,%s,%s,%s,%s,%s)",
+                    (sid, step, scene_code, selected["label"], v, oc)
+                )
 
-        nxt = choice["next"][oc]
+        nxt = selected["next"][oc]
         if nxt in ENDINGS:
             ending = nxt
             break
         scene_code = nxt
         step += 1
 
-        cur.execute(
-            "UPDATE sessions SET scene=%s,step=%s,hp=%s,mana=%s,luck=%s,"
-            "inventory=%s::jsonb WHERE id=%s",
-            (scene_code, step, ch["hp"], ch["mana"], ch["luck"],
-             json.dumps(ch["inventory"]), sid)
-        )
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE sessions SET scene=%s,step=%s,hp=%s,mana=%s,luck=%s,"
+                    "inventory=%s::jsonb WHERE id=%s",
+                    (scene_code, step, ch["hp"], ch["mana"], ch["luck"],
+                     json.dumps(ch["inventory"]), sid)
+                )
 
     # финал
+    if ending == "win": ach.grant("winner")
     title, text = ENDINGS[ending]
     print("\n" + "="*60)
     print(f"🎬 {title}\n{text}")
     print(f"\n📊 HP={ch['hp']} Mana={ch['mana']} Luck={ch['luck']} "
-          f"Инвентарь: {ch['inventory'] or '—'}")
-    cur.execute("UPDATE sessions SET status='finished' WHERE id=%s", (sid,))
+          f"Инвентарь: {[ITEMS.get(i,{}).get('name',i) for i in ch['inventory']] or '—'}")
+    print(f"\n🏆 Ачивок получено: {len(ach.earned)}")
+    for code in sorted(ach.earned):
+        print(f"   • {code}")
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE sessions SET status='finished' WHERE id=%s", (sid,))
 
 # ─────────────────────────── Точка входа ───────────────────────────
 if __name__ == "__main__":
