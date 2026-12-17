@@ -1,1 +1,233 @@
+import os, json, random, time, sys
+import psycopg
 
+DB = dict(
+    host=os.getenv("DB_HOST", "localhost"),
+    port=int(os.getenv("DB_PORT", "5432")),
+    dbname=os.getenv("DB_NAME", "auto_modifier"),
+    user=os.getenv("DB_USER", "postgres"),
+    password=os.getenv("DB_PASSWORD", "postgres"),
+)
+
+def db():
+    return psycopg.connect(**DB, autocommit=True)
+
+# ─────────────────────────── Персонажи ───────────────────────────
+ARCHETYPES = {
+    "bratty_girl": dict(name="Вредная деваха", hp=6, mana=4, luck=6, items=["coin","flask"]),
+    "forest_boy":  dict(name="Мальчик из леса", hp=9, mana=3, luck=4, items=["rope","torch"]),
+    "werewolf":    dict(name="Берволф",        hp=8, mana=2, luck=3, items=["torch","flask"]),
+    "three_jocks": dict(name="3 качка",        hp=10, mana=1, luck=2, items=["rope","coin"]),
+    "grandma":     dict(name="Бабушка",        hp=7, mana=6, luck=4, items=["pie","flask"]),
+    "rooster":     dict(name="Петух",          hp=5, mana=5, luck=5, items=["feather","coin"]),
+}
+
+# ─────────────────────────── Сцены ───────────────────────────
+# У каждой сцены: title, text, choices.
+# choices = список dict(label, tag, mana, outcomes -> scene | "win"/"lose"/"neutral")
+# outcomes: cf=crit_fail, f=fail, s=success, g=good, c=crit
+
+def scene(title, text, choices):
+    return dict(title=title, text=text, choices=choices)
+
+SCENES = {
+    "start": scene("Начало пути", "Ты стоишь на распутье. Что выберешь?", [
+        dict(label="Пробиться силой", tag="attack", mana=0,
+             next=dict(cf="lose", f="bridge", s="bridge", g="bridge", c="win")),
+        dict(label="Договориться", tag="talk", mana=0,
+             next=dict(cf="bridge", f="bridge", s="bridge", g="bridge", c="win")),
+        dict(label="Положиться на удачу", tag="luck", mana=1,
+             next=dict(cf="lose", f="bridge", s="bridge", g="bridge", c="win")),
+    ]),
+    "bridge": scene("Мост", "Старый мост скрипит. Впереди — тень.", [
+        dict(label="Атаковать тень", tag="attack", mana=0,
+             next=dict(cf="lose", f="cave", s="cave", g="cave", c="win")),
+        dict(label="Окликнуть", tag="talk", mana=0,
+             next=dict(cf="cave", f="cave", s="cave", g="cave", c="win")),
+        dict(label="Использовать ману", tag="magic", mana=2,
+             next=dict(cf="lose", f="cave", s="cave", g="cave", c="win")),
+    ]),
+    "cave": scene("Пещера", "Внутри темно. Ты слышишь шёпот.", [
+        dict(label="Войти внутрь", tag="attack", mana=0,
+             next=dict(cf="lose", f="tavern", s="tavern", g="tavern", c="win")),
+        dict(label="Позвать на помощь", tag="talk", mana=0,
+             next=dict(cf="tavern", f="tavern", s="tavern", g="tavern", c="win")),
+        dict(label="Осветить магией", tag="magic", mana=2,
+             next=dict(cf="lose", f="tavern", s="tavern", g="tavern", c="win")),
+    ]),
+    "tavern": scene("Таверна", "Шумно. Кто-то играет в кости на большие ставки.", [
+        dict(label="Сыграть в кости", tag="luck", mana=0,
+             next=dict(cf="lose", f="throne", s="throne", g="throne", c="win")),
+        dict(label="Найти союзников", tag="talk", mana=0,
+             next=dict(cf="throne", f="throne", s="throne", g="throne", c="win")),
+        dict(label="Устроить драку", tag="attack", mana=0,
+             next=dict(cf="lose", f="throne", s="throne", g="throne", c="win")),
+    ]),
+    "throne": scene("Зал перед троном", "Страж преграждает путь.", [
+        dict(label="Броситься в бой", tag="attack", mana=0,
+             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
+        dict(label="Уговорить стража", tag="talk", mana=0,
+             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
+        dict(label="Применить магию", tag="magic", mana=2,
+             next=dict(cf="lose", f="neutral", s="neutral", g="win", c="win")),
+    ]),
+}
+
+ENDINGS = {
+    "win":     ("🌟 Победа!", "Ты добился своего. Мир у твоих ног."),
+    "neutral": ("⚖️  Нейтральный исход", "Ты выжил, но не достиг цели."),
+    "lose":    ("💀 Гибель", "Тьма поглотила тебя."),
+}
+
+# ─────────────────────────── Кубик d21 ───────────────────────────
+SLOTS = ["🍒","🔔","⭐","💎","🍀","7️⃣","🎲","🌟"]
+OUTCOME_LABEL = {
+    "crit_fail":"💀 КРИТ. ПРОВАЛ", "fail":"❌ ПРОВАЛ",
+    "success":"✅ УСПЕХ", "good":"⭐ ХОРОШИЙ УСПЕХ", "crit":"🌟 КРИТ. УСПЕХ",
+}
+
+def outcome_of(v):
+    if v <= 2:  return "crit_fail"
+    if v <= 5:  return "fail"
+    if v <= 16: return "success"
+    if v <= 19: return "good"
+    return "crit"
+
+def roll_d21(luck):
+    # анимация слотов
+    for _ in range(6):
+        sys.stdout.write("\r🎰 [ " + " ".join(random.choice(SLOTS) for _ in range(3)) + " ]")
+        sys.stdout.flush()
+        time.sleep(0.1)
+    print()
+    v = random.randint(1, 21)
+    v = max(1, min(21, v + luck // 5))          # модификатор удачи
+    print(f"🎰 d21 = {v}  →  {OUTCOME_LABEL[outcome_of(v)]}")
+    return v
+
+# ─────────────────────────── Выбор персонажа ───────────────────────────
+def choose_character():
+    print("\n=== Выбор персонажа ===")
+    keys = list(ARCHETYPES)
+    for i, k in enumerate(keys, 1):
+        a = ARCHETYPES[k]
+        print(f"{i}. {a['name']} (HP {a['hp']}, Mana {a['mana']}, Luck {a['luck']})")
+    while True:
+        try:
+            n = int(input("Номер: ").strip())
+            if 1 <= n <= len(keys):
+                code = keys[n - 1]
+                break
+        except ValueError:
+            pass
+        print("Введи корректный номер.")
+
+    a = ARCHETYPES[code]
+    print("\nРаспредели 10 очков между HP / Mana / Luck:")
+    while True:
+        try:
+            hp   = int(input("HP+ : ").strip())
+            mana = int(input("Mana+: ").strip())
+            luck = int(input("Luck+: ").strip())
+        except ValueError:
+            print("Целые числа, плиз.")
+            continue
+        if hp < 0 or mana < 0 or luck < 0:
+            print("Отрицательные нельзя.")
+            continue
+        if hp + mana + luck != 10:
+            print(f"Сумма должна быть 10 (сейчас {hp+mana+luck}).")
+            continue
+        break
+
+    return dict(
+        archetype=code,
+        hp=a["hp"]+hp, max_hp=a["hp"]+hp,
+        mana=a["mana"]+mana, max_mana=a["mana"]+mana,
+        luck=a["luck"]+luck,
+        inventory=list(a["items"]),
+    )
+
+# ─────────────────────────── Игровой цикл ───────────────────────────
+def play(ch):
+    step = 1
+    scene_code = "start"
+    conn = db()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO sessions (archetype,scene,step,hp,mana,luck,inventory) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb) RETURNING id",
+        (ch["archetype"], scene_code, step, ch["hp"], ch["mana"], ch["luck"],
+         json.dumps(ch["inventory"]))
+    )
+    sid = cur.fetchone()[0]
+    print(f"\n🆔 Сессия #{sid}")
+
+    while True:
+        print("\n" + "="*60)
+        print(f"Шаг {step}/10 | HP {ch['hp']}  Mana {ch['mana']}  Luck {ch['luck']}")
+        print(f"Инвентарь: {', '.join(ch['inventory']) or '—'}")
+
+        if ch["hp"] <= 0:
+            ending = "lose"
+            break
+        if step > 10:
+            ending = "neutral"
+            break
+
+        sc = SCENES[scene_code]
+        print(f"\n📖 {sc['title']}\n{sc['text']}\n")
+        for i, c in enumerate(sc["choices"], 1):
+            extra = f" (мана: {c['mana']})" if c["mana"] else ""
+            print(f"{i}. [{c['tag']}] {c['label']}{extra}")
+
+        while True:
+            try:
+                n = int(input("Выбор: ").strip())
+                if 1 <= n <= len(sc["choices"]):
+                    choice = sc["choices"][n - 1]
+                    break
+            except ValueError:
+                pass
+            print("Неверно.")
+        if choice["mana"] > ch["mana"]:
+            print("❌ Не хватает маны.")
+            continue
+        ch["mana"] -= choice["mana"]
+
+        v = roll_d21(ch["luck"])
+        oc = outcome_of(v)
+
+        cur.execute(
+            "INSERT INTO log (session_id,step,scene,choice,dice,outcome) "
+            "VALUES (%s,%s,%s,%s,%s,%s)",
+            (sid, step, scene_code, choice["label"], v, oc)
+        )
+
+        nxt = choice["next"][oc]
+        if nxt in ENDINGS:
+            ending = nxt
+            break
+        scene_code = nxt
+        step += 1
+
+        cur.execute(
+            "UPDATE sessions SET scene=%s,step=%s,hp=%s,mana=%s,luck=%s,"
+            "inventory=%s::jsonb WHERE id=%s",
+            (scene_code, step, ch["hp"], ch["mana"], ch["luck"],
+             json.dumps(ch["inventory"]), sid)
+        )
+
+    # финал
+    title, text = ENDINGS[ending]
+    print("\n" + "="*60)
+    print(f"🎬 {title}\n{text}")
+    print(f"\n📊 HP={ch['hp']} Mana={ch['mana']} Luck={ch['luck']} "
+          f"Инвентарь: {ch['inventory'] or '—'}")
+    cur.execute("UPDATE sessions SET status='finished' WHERE id=%s", (sid,))
+
+# ─────────────────────────── Точка входа ───────────────────────────
+if __name__ == "__main__":
+    print("🎲 Автоматический модификатор — текстовая RPG")
+    ch = choose_character()
+    play(ch)
