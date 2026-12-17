@@ -1,0 +1,14 @@
+# 1. Создать БД
+createdb auto_modifier
+
+# 2. Применить схему
+psql -d auto_modifier -f schema.sql
+
+# 3. Установить драйвер
+pip install "psycopg[binary]"
+
+# 4. Настроить переменные окружения (или отредактировать DB в main.py)
+export DB_HOST=localhost DB_PORT=5432 DB_NAME=auto_modifier DB_USER=postgres DB_PASSWORD=postgres
+
+# 5. Играть
+python main.py
